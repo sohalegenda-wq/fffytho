@@ -258,7 +258,7 @@ async function playerCallback(ctx, data) {
     if (data === 'home')
         return ctx.screen(welcome, mainMenu);
     if (data === 'rules') {
-        return ctx.screen('ПРАВИЛА\n\nПодавайте заявки на футболистов виртуальных лиг. Укажите имя и фамилию игрока и ссылку на Telegram-канал его карьеры.\n\nДля подачи нужна подписка на @TimohaIntex. Один пользователь может подать до трёх заявок за час. Повторная заявка с тем же именем и ссылкой не принимается.\n\nРейтинг от 1 до 99 выставляет администратор. Результат появится в разделе «Мои заявки». При подаче администратор получает ваш Telegram ID и имя пользователя, если оно указано.', [menuButton]);
+        return ctx.screen('ПРАВИЛА\n\nПодавайте заявки на футболистов виртуальных лиг. Укажите имя и фамилию игрока и ссылку на Telegram-канал его карьеры.\n\nДля подачи нужна подписка на @TimohaIntex. Один пользователь может подать до трёх заявок за час. Повторная заявка с тем же именем и ссылкой не принимается.', [menuButton]);
     }
     if (data === 'about') {
         return ctx.screen('О ПРОЕКТЕ\n\nRatePlayer (RP) — сервис оценки футболистов виртуальных футбольных лиг. Администратор рассматривает карьеру игрока, выставляет рейтинг и оставляет комментарий.', [menuButton]);
@@ -423,15 +423,67 @@ async function setChat(ctx, chat) {
         return;
     if (chat.type === 'private')
         return chatHelp(ctx);
-    if (!['group', 'supergroup'].includes(chat.type) || chat.username) {
+    if (!isPrivateGroup(chat)) {
         await ctx.telegram.send(chat.id, 'Для заявок требуется закрытая группа.');
         return;
     }
+    await saveApplicationChat(ctx, chat.id);
+    await ctx.telegram.send(chat.id, 'Чат привязан к RatePlayer. Новые заявки будут поступать сюда.');
+}
+function isPrivateGroup(chat) {
+    return ['group', 'supergroup'].includes(chat.type) && !chat.username && !chat.active_usernames?.length;
+}
+async function saveApplicationChat(ctx, id) {
     await ctx.db.prepare(`
     INSERT INTO settings (key, value) VALUES ('application_chat', ?)
     ON CONFLICT (key) DO UPDATE SET value = excluded.value
-  `).bind(String(chat.id)).run();
-    await ctx.telegram.send(chat.id, 'Чат привязан к RatePlayer. Новые заявки будут поступать сюда.');
+  `).bind(String(id)).run();
+}
+async function requestApplicationChat(ctx) {
+    const requestId = crypto.getRandomValues(new Int32Array(1))[0];
+    await saveFlow(ctx, 'pick_application_chat', { body: String(requestId) });
+    await ctx.telegram.call('sendMessage', {
+        chat_id: ctx.id,
+        text: 'Нажмите «Выбрать закрытую группу» внизу и выберите группу, в которую уже добавлен бот.',
+        reply_markup: {
+            keyboard: [[{
+                text: 'Выбрать закрытую группу',
+                request_chat: {
+                    request_id: requestId,
+                    chat_is_channel: false,
+                    chat_has_username: false,
+                    bot_is_member: true,
+                },
+            }]],
+            resize_keyboard: true,
+            one_time_keyboard: true,
+        },
+    });
+}
+async function receiveApplicationChat(ctx, shared) {
+    if (!ctx.admin) return;
+    const flow = await getAdminFlow(ctx);
+    if (flow?.step !== 'pick_application_chat' || flow.body !== String(shared.request_id)) return;
+    if (!Number.isSafeInteger(shared.chat_id) || shared.chat_id >= 0) return;
+    const choices = [[button('Выбрать группу', 'a:chatpick')], adminButton];
+    let chat;
+    try {
+        chat = await ctx.telegram.call('getChat', { chat_id: shared.chat_id });
+    } catch (error) {
+        logError(error);
+        return ctx.screen('Бот не смог открыть эту группу. Проверьте, что он в ней состоит, и выберите её снова.', choices);
+    }
+    if (!chat || chat.id !== shared.chat_id || !isPrivateGroup(chat)) {
+        return ctx.screen('Для заявок выберите закрытую группу, в которую добавлен бот.', choices);
+    }
+    await saveApplicationChat(ctx, chat.id);
+    await ctx.clearAdminFlow();
+    await ctx.telegram.call('sendMessage', {
+        chat_id: ctx.id,
+        text: `Чат «${chat.title ?? chat.id}» привязан к RatePlayer. Новые заявки будут поступать туда.`,
+        reply_markup: { remove_keyboard: true },
+    });
+    return chatHelp(ctx);
 }
 async function adminCallback(ctx, data, chat) {
     if (!ctx.admin)
@@ -459,6 +511,8 @@ async function adminCallback(ctx, data, chat) {
         return openAdmin(ctx);
     if (data === 'a:chat')
         return chatHelp(ctx);
+    if (data === 'a:chatpick')
+        return requestApplicationChat(ctx);
     if (data === 'a:stats')
         return statistics(ctx);
     const start = /^a:(search|broadcast|block|unblock)$/.exec(data);
@@ -677,7 +731,7 @@ async function retryApplication(ctx, id) {
 async function chatHelp(ctx) {
     await ctx.clearAdminFlow();
     const chat = await ctx.applicationChat();
-    return ctx.screen(`ЗАКРЫТЫЙ ЧАТ ЗАЯВОК\n\n${chat ? `Привязан чат ${chat}.` : 'Чат ещё не привязан.'}\n\nДобавьте бота в закрытую группу и отправьте /setchat прямо в этой группе. Новые заявки будут поступать туда.`, [adminButton]);
+    return ctx.screen(`ЗАКРЫТЫЙ ЧАТ ЗАЯВОК\n\n${chat ? `Привязан чат ${chat}.` : 'Чат ещё не привязан.'}\n\nДобавьте бота в закрытую группу, затем нажмите «Выбрать группу». Новые заявки будут поступать туда.`, [[button('Выбрать группу', 'a:chatpick')], adminButton]);
 }
 async function changeBlock(ctx, flow, input) {
     const id = Number(input);
@@ -1123,7 +1177,7 @@ async function processUpdate(env, update, execution) {
             admin ? await db.prepare('SELECT id, blocked, menu_id, window_count FROM users WHERE id = ? AND started = 1')
                 .bind(actor.id).first() : null;
         ctx = new BotContext(env, actor, user, callback);
-        await route(ctx, chat, privateChat, input, command);
+        await route(ctx, chat, privateChat, input, command, message.chat_shared);
         await db.prepare('INSERT INTO processed_updates (id) VALUES (?) ON CONFLICT DO NOTHING')
             .bind(update.update_id).run();
         return response();
@@ -1134,7 +1188,7 @@ async function processUpdate(env, update, execution) {
         await db.prepare('DELETE FROM user_leases WHERE user_id = ? AND token = ?').bind(actor.id, lease).run();
     }
 }
-async function route(ctx, chat, privateChat, input, command) {
+async function route(ctx, chat, privateChat, input, command, sharedChat) {
     const callback = ctx.callback;
     if (callback) {
         const data = typeof callback.data === 'string' ? callback.data : '';
@@ -1153,6 +1207,8 @@ async function route(ctx, chat, privateChat, input, command) {
         return setChat(ctx, chat);
     if (!privateChat)
         return;
+    if (sharedChat)
+        return receiveApplicationChat(ctx, sharedChat);
     if (ctx.user?.blocked && !ctx.admin) {
         if (ctx.user.window_count === 1)
             return ctx.screen('Доступ к боту ограничен.', [], true);
