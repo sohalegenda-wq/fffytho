@@ -1,8 +1,18 @@
 # RatePlayer (RP)
 
-Telegram-бот для оценки футболистов виртуальных лиг. Для установки нужен один файл — [worker.js](https://raw.githubusercontent.com/sohalegenda-wq/fffytho/main/worker.js). Все шаги выполняются в браузере.
+Telegram-бот для оценки футболистов виртуальных лиг. Код бота собран в одном файле — [worker.js](https://raw.githubusercontent.com/sohalegenda-wq/fffytho/main/worker.js). Все шаги выполняются в браузере.
 
-## Запуск через Cloudflare Dashboard
+## Обновление из GitHub на iPhone
+
+1. Откройте существующий Worker **rateplayer** в Cloudflare. Перейдите в **Settings → Builds → Connect**.
+2. Выберите **GitHub** и репозиторий **sohalegenda-wq/fffytho**. Если Cloudflare попросит разрешение в GitHub, выдайте доступ к этому репозиторию.
+3. Укажите ветку **main**. Оставьте **Build command** и **Root directory** пустыми, а в **Deploy command** оставьте `npx wrangler deploy`. Выключите **Enable Preview builds** и сохраните. Если есть кнопка **Save and Deploy**, нажмите её.
+4. Откройте **Deployments → View build history**. Если сборка ещё не появилась, следующий коммит в ветку `main` запустит её. Это можно сделать с iPhone в GitHub, например добавить в этот README строку «Деплой подключён» и нажать **Commit changes**.
+5. Дождитесь успешного деплоя. В Telegram откройте **/admin → Закрытый чат заявок → Выбрать группу** и выберите закрытую группу, в которую уже добавлен бот.
+
+Cloudflare запускает команду деплоя на своей стороне. Конфигурация рассчитана на существующий **rateplayer** с привязкой D1 **`DB`**. Wrangler наследует эту привязку и сохраняет секреты Worker. Для повторных отправок и рассылок конфигурация включает расписание раз в минуту. Если webhook уже подключён, после обновления можно сразу открыть бота в Telegram.
+
+## Ручной запуск через Cloudflare Dashboard
 
 1. В [Cloudflare Dashboard](https://dash.cloudflare.com/) откройте **Workers & Pages → Create application** и создайте Worker из шаблона **Hello World**. Назовите его `rateplayer`. Если Worker уже существует, откройте его. Если редактор скрыт на iPhone, в меню Safari выберите **Запросить настольный веб-сайт**.
 2. В Worker откройте **Edit code**. Откройте [worker.js](https://raw.githubusercontent.com/sohalegenda-wq/fffytho/main/worker.js) в соседней вкладке. Скопируйте весь код, замените им содержимое файла в редакторе Cloudflare и нажмите **Deploy**.

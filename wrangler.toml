@@ -1,0 +1,13 @@
+name = "rateplayer"
+main = "worker.js"
+compatibility_date = "2026-03-17"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+# Workers Builds inherits the DB binding already attached to the existing Worker.
+[[d1_databases]]
+binding = "DB"
+
+[triggers]
+crons = ["* * * * *"]
