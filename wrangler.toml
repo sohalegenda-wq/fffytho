@@ -1,0 +1,18 @@
+name = "rateplayer"
+main = "src/index.ts"
+compatibility_date = "2026-03-17"
+workers_dev = true
+
+[vars]
+ADMIN_ID = "8481252448"
+REQUIRED_CHANNEL = "@TimohaIntex"
+APPLICATION_CHAT_ID = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rateplayer"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["* * * * *"]
