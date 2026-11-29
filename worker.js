@@ -1071,7 +1071,8 @@ function setupPage(message = '', status = 200, complete = false) {
         headers: {
             'Content-Type': 'text/html; charset=utf-8',
             'Cache-Control': 'no-store',
-            'Referrer-Policy': 'no-referrer',
+            // Preserve Origin on same-origin form submissions without sending a referrer to other sites.
+            'Referrer-Policy': 'same-origin',
             'X-Content-Type-Options': 'nosniff',
             'X-Frame-Options': 'DENY',
             'X-Robots-Tag': 'noindex, nofollow',
